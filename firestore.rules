@@ -48,6 +48,13 @@ service cloud.firestore {
       );
     }
 
+    function ownsMember(memberId) {
+      return isSignedIn()
+        && isValidId(memberId)
+        && exists(/databases/$(database)/documents/members/$(memberId))
+        && get(/databases/$(database)/documents/members/$(memberId)).data.ownerUid == request.auth.uid;
+    }
+
     function isTrainerOrAdmin() {
       return isAdmin() || (
         isSignedIn() && getUserRole() in ['owner', 'admin', 'trainer']
@@ -420,7 +427,11 @@ service cloud.firestore {
         )) || isAdmin()
       );
       allow update: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) && isValidTimestampFieldsOnUpdate(incoming()) && (
-        isAdmin() || (
+        (isBootstrapOwner() || (
+          isAdmin()
+          && existing().role != 'owner'
+          && incoming().role != 'owner'
+        )) || (
           request.auth.uid == userId
           && incoming().uid == existing().uid
           && incoming().role == existing().role
@@ -434,7 +445,9 @@ service cloud.firestore {
       allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
       allow create, update: if isValidId(userId) && isBootstrapOwner() && isValidAdminMarker(incoming());
-      allow delete: if isValidId(userId) && isBootstrapOwner();
+      allow delete: if isValidId(userId) && (
+        isBootstrapOwner() || (isAdmin() && request.auth.uid != userId && existing().role == 'admin')
+      );
     }
 
     match /members/{memberId} {
@@ -610,7 +623,10 @@ service cloud.firestore {
       allow create: if isValidId(logId) && isSignedIn()
         && isValidWorkoutLog(incoming())
         && isValidTimestampFieldsOnCreate(incoming())
-        && (isStaff() || incoming().memberUid == request.auth.uid);
+        && (isStaff() || (
+          incoming().memberUid == request.auth.uid
+          && ownsMember(incoming().memberId)
+        ));
       allow update: if isValidId(logId) && isSignedIn()
         && isValidWorkoutLog(incoming())
         && isValidTimestampFieldsOnUpdate(incoming())
@@ -648,21 +664,40 @@ service cloud.firestore {
     }
 
     match /classBookings/{bookingId} {
-      allow get: if isValidId(bookingId) && isSignedIn();
-      allow list: if isSignedIn() && existing().status in ['booked', 'attended', 'cancelled'];
+      allow get: if isValidId(bookingId) && isSignedIn()
+        && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isValidId(bookingId) && isSignedIn()
+        && (isStaff() || ownsMember(existing().memberId))
+        && existing().status in ['booked', 'attended', 'cancelled'];
       allow create: if isValidId(bookingId) && isSignedIn()
         && isValidClassBooking(incoming())
         && exists(/databases/$(database)/documents/classes/$(incoming().classId))
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
+        && (isStaff() || ownsMember(incoming().memberId))
         && isValidTimestampFieldsOnCreate(incoming());
-      allow update: if isValidId(bookingId) && isSignedIn() && isValidClassBooking(incoming()) && isValidTimestampFieldsOnUpdate(incoming()) && (
-        isAdmin() || (
-          existing().status != 'attended'
+      allow update: if isValidId(bookingId) && isSignedIn()
+        && isValidClassBooking(incoming())
+        && isValidTimestampFieldsOnUpdate(incoming())
+        && isAdmin() || (
+          isValidId(bookingId) && isSignedIn()
+          && isValidClassBooking(incoming())
+          && isValidTimestampFieldsOnUpdate(incoming())
+          && isStaff()
+          && existing().status != 'attended'
           && incoming().classId == existing().classId
           && incoming().memberId == existing().memberId
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-        )
-      );
+        ) || (
+          isValidId(bookingId) && isSignedIn()
+          && isValidClassBooking(incoming())
+          && isValidTimestampFieldsOnUpdate(incoming())
+          && ownsMember(existing().memberId)
+          && existing().status == 'booked'
+          && incoming().status == 'cancelled'
+          && incoming().classId == existing().classId
+          && incoming().memberId == existing().memberId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
       allow delete: if isValidId(bookingId) && isAdmin();
     }
 
