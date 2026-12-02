@@ -1,81 +1,110 @@
 # GYMFLOW
 
-**Gym Management SaaS — built for modern gyms in Sri Lanka.**
+**Gym Management SaaS for Sri Lankan gyms**  
+*Member operations, attendance, memberships, payments and training in one workspace.*
 
-GYMFLOW brings day-to-day gym operations into one responsive workspace, with a Claymorphism interface, role-based access, Firebase-backed persistence, and Sri Lankan localization.
+GYMFLOW is a responsive React + TypeScript gym management application with a claymorphism interface, Firebase Authentication, Cloud Firestore persistence and Sri Lankan localization.
 
-> **Project status:** Repository created. Upload the application's source code from Google AI Studio to begin tracking the implementation here. The current repository is a documentation starter.
+## Features
 
-## Highlights
-
-- Role-based workspaces for **Owner, Admin, Trainer, Receptionist, and Member**
-- Member directory, QR passes, membership plans, and renewals
-- Attendance check-ins with QR/camera and manual entry
-- Payments, invoices, and financial reporting
-- Trainer schedules, workout plans, exercise library, and class bookings
-- Equipment maintenance tracking
-- Analytics dashboard, CSV exports, and printable reports
-- Firebase Authentication and Cloud Firestore
-- Isolated Demo Mode for exploring the app without touching production data
+- Role-based workspaces: Owner, Administrator, Trainer, Receptionist and Member
+- Member directory, profile management and QR passes
+- Membership plans, renewals and history
+- QR/manual attendance check-in and check-out
+- Payment records, invoices, balances and reports
+- Trainer directory, compensation records and schedules
+- Workout plans, exercise library, workout sessions and progress tracking
+- Group classes, bookings and capacity tracking
+- Equipment and maintenance records
+- Dashboard, CSV exports, notifications and responsive navigation
+- Demo Mode with fictional sample data isolated from Firebase
 
 ## Sri Lankan localization
 
-- Currency: **Sri Lankan Rupee (LKR / Rs.)**
+- Default currency: Sri Lankan Rupee (LKR / Rs.)
 - Locale: `en-LK`
 - Time zone: `Asia/Colombo`
-- 24-hour time formatting
+- 24-hour time display
 - Fictional Sri Lankan demo profiles and sample operational data
-- Historical records retain their original currency; do not reinterpret or convert old amounts without an explicit conversion process
-
-## User roles
-
-| Role | Typical access |
-|---|---|
-| Owner | Gym-wide overview and settings |
-| Admin | Operational management |
-| Trainer | Training plans, schedules, and assigned members |
-| Receptionist | Member support, check-ins, and payments |
-| Member | Personal membership, bookings, and workout information |
-
-Actual permissions should always be enforced by the application and Firebase security rules, not only by hiding UI elements.
+- Historical transactions retain their stored currency. Reports must not combine currencies unless a documented exchange-rate conversion is applied.
 
 ## Tech stack
 
-- React + TypeScript + Vite
-- Tailwind CSS
+- React 19, TypeScript and Vite
+- Tailwind CSS 4
 - Firebase Authentication
 - Cloud Firestore
-- Motion/animation and responsive UI components
+- React Router
+- Recharts
+- Motion
 
-Update this section if the final source project uses different libraries or versions.
+## Requirements
 
-## Getting started
+- Node.js 22.12+ (Node.js 24 LTS is also suitable)
+- npm
+- A Firebase project configured for the application
 
-The source code has not yet been added to this repository.
+## Run locally
 
-1. Export or download the GYMFLOW project source from Google AI Studio.
-2. Copy the application files into this repository's working folder.
-3. Review the environment-variable requirements and remove any secrets from the source.
-4. Commit and push the source to the `main` branch.
-5. Once the source and its `package.json` are present, follow the project's actual install and development scripts.
+1. Clone the repository and enter the project directory.
+2. Install dependencies:
 
-Do not commit Firebase service-account keys, private API keys, production data, or local environment files.
+   ```bash
+   npm install
+   ```
 
-## Firebase and security
+3. Confirm `firebase-applet-config.json` contains your Firebase **web app configuration**. These values identify the Firebase web project; do not place service-account credentials or private server keys in this file.
+4. Configure Firebase Authentication and Firestore for your project. Enable the sign-in provider used by the app and verify the email-verification requirements.
+5. Start the development server:
 
-Before sharing a live deployment:
+   ```bash
+   npm run dev
+   ```
 
-- Review and test Firestore rules in the Firebase Console.
-- Verify each of the five roles can access only the data they are permitted to access.
-- Confirm Demo Mode is isolated from production Firebase data.
-- Test authentication, session handling, and sensitive subcollections.
-- Use environment variables for public client configuration where appropriate; never ship server credentials to the browser.
-- Confirm historical non-LKR transactions display their stored currency correctly.
+   Vite serves the app on port `3000` by default.
 
-## Demo data
+## Quality checks
 
-Demo Mode is intended to use fictional Sri Lankan gym profiles and sample records. It must not seed, overwrite, or modify live production data.
+```bash
+npm run lint
+npm run build
+npm run preview
+```
+
+- `lint` runs TypeScript's no-emit check.
+- `build` creates the production bundle in `dist/`.
+- `preview` serves the production bundle locally.
+
+## Firebase security setup
+
+The Firestore rules are maintained in `firestore.rules`. Review them against your own user roles and data model before deploying.
+
+The rules currently contain a bootstrap-owner email used to initialize privileged access. **Replace that email with the verified owner account for your Firebase project before production deployment.** Keep the bootstrap identity controlled and do not use a shared account.
+
+Deploy rules with the Firebase CLI after linking the correct Firebase project:
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+Before a public launch, test each role with the Firebase Emulator Suite or a dedicated staging project. Pay special attention to member profile access, private notes, payments, attendance, class bookings and role changes. UI permission checks are not a substitute for server-side Firestore rules.
+
+## Demo Mode
+
+Demo Mode uses fictional data stored separately in browser local storage. It is for exploring and testing the interface only; it is not a production database and should never contain real member or payment information.
+
+## Deployment
+
+GYMFLOW is a Vite single-page application and can be hosted on a static frontend platform such as Vercel. Configure SPA fallback/rewrite behavior so React Router routes load directly. Configure Firebase Authentication authorized domains and deploy the reviewed Firestore rules to the matching Firebase project.
+
+## Security notes
+
+- Never commit Firebase service-account JSON, private API keys, production exports or real member records.
+- Firebase web configuration is client-side configuration, not a service-account secret; secure access through Authentication and Firestore rules.
+- Restrict member-facing queries to the authenticated member's linked profile.
+- Use transactions for operations affected by concurrency, including attendance and class capacity.
+- Keep payment records immutable where possible and preserve the original currency on historical records.
 
 ## License
 
-No license has been added yet. Until a license is selected, all rights are reserved by the repository owner.
+No open-source license is currently included. Until a license is added, all rights are reserved by the repository owner.
