@@ -694,9 +694,9 @@ service cloud.firestore {
         && isValidClassBooking(incoming())
         && isValidTimestampFieldsOnUpdate(incoming())
         && (
-          isAdmin() || (
-            isStaff()
+          ((isAdmin() || isStaff())
             && existing().status != 'attended'
+            && !(existing().status == 'cancelled' && incoming().status == 'attended')
             && incoming().classId == existing().classId
             && incoming().memberId == existing().memberId
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookedAt', 'updatedAt'])
