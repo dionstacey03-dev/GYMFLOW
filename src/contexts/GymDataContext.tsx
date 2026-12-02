@@ -1697,8 +1697,9 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
           role,
           createdAt: serverTimestamp(),
         });
-      } else {
-        // Remove the privileged marker atomically with the role change.
+      } else if (target?.role === 'admin' || target?.role === 'owner') {
+        // Remove a privileged marker only when the target previously held
+        // a privileged role; deleting a nonexistent marker is denied by rules.
         batch.delete(adminRef);
       }
       await batch.commit();
