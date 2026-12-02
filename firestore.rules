@@ -702,11 +702,13 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           ) || (
             ownsMember(existing().memberId)
-            && existing().status == 'booked'
-            && incoming().status == 'cancelled'
+            && (
+              (existing().status == 'booked' && incoming().status == 'cancelled')
+              || (existing().status == 'cancelled' && incoming().status == 'booked')
+            )
             && incoming().classId == existing().classId
             && incoming().memberId == existing().memberId
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookedAt', 'updatedAt'])
           )
         );
       allow delete: if isValidId(bookingId) && isAdmin();
