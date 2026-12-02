@@ -331,10 +331,21 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       attach<AppNotification>('notifications', setFsNotifications);
       attach<WorkoutSessionLog>('workoutLogs', setFsWorkoutLogs);
     } else {
-      attach<Member>('members', setFsMembers, query(collection(db, 'members'), where('ownerUid', '==', user.uid)));
-      attach<MembershipRecord>('memberships', setFsMemberships, query(collection(db, 'memberships'), where('authorizedByUid', '==', user.uid)));
-      attach<AttendanceRecord>('attendance', setFsAttendance, query(collection(db, 'attendance'), where('recordedByUid', '==', user.uid)));
-      attach<PaymentRecord>('payments', setFsPayments, query(collection(db, 'payments'), where('recordedByUid', '==', user.uid)));
+      // Members receive only records linked to their own profile. The queries
+      // mirror Firestore rules so authorization and client data scope agree.
+      if (user.memberId) {
+        attach<Member>('members', setFsMembers, query(collection(db, 'members'), where('id', '==', user.memberId)));
+        attach<MembershipRecord>('memberships', setFsMemberships, query(collection(db, 'memberships'), where('memberId', '==', user.memberId)));
+        attach<AttendanceRecord>('attendance', setFsAttendance, query(collection(db, 'attendance'), where('memberId', '==', user.memberId)));
+        attach<PaymentRecord>('payments', setFsPayments, query(collection(db, 'payments'), where('memberId', '==', user.memberId)));
+        attach<ProgressLog>('progressLogs', setFsProgressLogs, query(collection(db, 'progressLogs'), where('memberId', '==', user.memberId)));
+        attach<ClassBooking>('classBookings', setFsClassBookings, query(collection(db, 'classBookings'), where('memberId', '==', user.memberId)));
+        attach<WorkoutPlan>('workoutPlans', setFsWorkoutPlans, query(collection(db, 'workoutPlans'), where('assignedMemberId', '==', user.memberId)));
+      } else {
+        // Legacy member accounts without a profile link see only their own
+        // member record; they must link a profile before accessing histories.
+        attach<Member>('members', setFsMembers, query(collection(db, 'members'), where('ownerUid', '==', user.uid)));
+      }
       attach<AppNotification>('notifications', setFsNotifications, query(collection(db, 'notifications'), where('recipientUid', '==', user.uid)));
       attach<WorkoutSessionLog>('workoutLogs', setFsWorkoutLogs, query(collection(db, 'workoutLogs'), where('memberUid', '==', user.uid)));
     }
