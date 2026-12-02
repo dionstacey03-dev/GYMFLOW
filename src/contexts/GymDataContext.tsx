@@ -866,11 +866,11 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       throw new Error(`Check-in denied: ${member.fullName}'s membership status is "${member.status}".`);
     }
     const today = getTodayISO();
-    const alreadyIn = attendance.find(
-      (a) => a.memberId === member.id && a.date === today && a.status === 'checked_in'
+    const attendanceToday = attendance.find(
+      (a) => a.memberId === member.id && a.date === today
     );
-    if (alreadyIn) {
-      throw new Error(`${member.fullName} is already checked in today.`);
+    if (attendanceToday) {
+      throw new Error(`${member.fullName} already has an attendance record today.`);
     }
 
     const nowIso = new Date().toISOString();
@@ -889,13 +889,7 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     };
 
     if (isDemoMode) {
-      updateDemo((prev) => {
-        const alreadyInDemo = prev.attendance.some(
-          (a) => a.memberId === member.id && a.date === today && a.status === 'checked_in'
-        );
-        if (alreadyInDemo) throw new Error(`${member.fullName} is already checked in today.`);
-        return { ...prev, attendance: [newAtt, ...prev.attendance] };
-      });
+      updateDemo((prev) => ({ ...prev, attendance: [newAtt, ...prev.attendance] }));
       return newAtt;
     }
 
@@ -907,8 +901,8 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       const attendanceRef = doc(db, 'attendance', attendanceId);
       await runTransaction(db, async (tx) => {
         const snap = await tx.get(attendanceRef);
-        if (snap.exists() && snap.data().status === 'checked_in') {
-          throw new Error(`${member.fullName} is already checked in today.`);
+        if (snap.exists()) {
+          throw new Error(`${member.fullName} already has an attendance record today.`);
         }
         tx.set(attendanceRef, {
           ...newAtt,
