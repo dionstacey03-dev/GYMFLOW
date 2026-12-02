@@ -602,8 +602,11 @@ service cloud.firestore {
     }
 
     match /workoutPlans/{workoutPlanId} {
-      allow get: if isValidId(workoutPlanId) && isSignedIn();
-      allow list: if isSignedIn() && existing().difficulty in ['beginner', 'intermediate', 'advanced'];
+      allow get: if isValidId(workoutPlanId) && isSignedIn()
+        && (isStaff() || !('assignedMemberId' in existing()) || ownsMember(existing().assignedMemberId));
+      allow list: if isSignedIn()
+        && (isStaff() || !('assignedMemberId' in existing()) || ownsMember(existing().assignedMemberId))
+        && existing().difficulty in ['beginner', 'intermediate', 'advanced'];
       allow create: if isValidId(workoutPlanId) && isTrainerOrAdmin() && isValidWorkoutPlan(incoming()) && isValidTimestampFieldsOnCreate(incoming());
       allow update: if isValidId(workoutPlanId) && isTrainerOrAdmin() && isValidWorkoutPlan(incoming()) && isValidTimestampFieldsOnUpdate(incoming())
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'difficulty', 'targetMuscleGroups', 'durationWeeks', 'exercises', 'assignedMemberId', 'assignedMemberName', 'assignedTrainerId', 'assignedTrainerName', 'updatedAt']);
