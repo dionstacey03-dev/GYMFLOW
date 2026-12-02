@@ -871,10 +871,9 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       throw new Error(`${member.fullName} is already checked in today.`);
     }
 
-    const id = generateId('att');
     const nowIso = new Date().toISOString();
     const newAtt: AttendanceRecord = {
-      id,
+      id: generateId('att'),
       memberId: member.id,
       memberCode: member.memberCode,
       memberName: member.fullName,
@@ -888,21 +887,39 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     };
 
     if (isDemoMode) {
-      updateDemo((prev) => ({ ...prev, attendance: [newAtt, ...prev.attendance] }));
+      updateDemo((prev) => {
+        const alreadyInDemo = prev.attendance.some(
+          (a) => a.memberId === member.id && a.date === today && a.status === 'checked_in'
+        );
+        if (alreadyInDemo) throw new Error(`${member.fullName} is already checked in today.`);
+        return { ...prev, attendance: [newAtt, ...prev.attendance] };
+      });
       return newAtt;
     }
 
     if (!db) throw new Error('Not connected to Firestore.');
     try {
-      await setDoc(doc(db, 'attendance', id), {
-        ...newAtt,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+      // Serialize check-in against a deterministic per-member/day document so
+      // simultaneous scans cannot create duplicate active attendance records.
+      const attendanceId = `att_${member.id.slice(0, 88)}_${today.replace(/-/g, '')}`;
+      const attendanceRef = doc(db, 'attendance', attendanceId);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(attendanceRef);
+        if (snap.exists() && snap.data().status === 'checked_in') {
+          throw new Error(`${member.fullName} is already checked in today.`);
+        }
+        tx.set(attendanceRef, {
+          ...newAtt,
+          id: attendanceId,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       });
+      return { ...newAtt, id: attendanceId };
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `attendance/${id}`);
+      if (err instanceof Error && err.message.includes('already checked in')) throw err;
+      handleFirestoreError(err, OperationType.CREATE, 'attendance/daily-check-in');
     }
-    return newAtt;
   };
 
   const checkOutMember = async (attendanceId: string) => {
@@ -1664,19 +1681,31 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission(user?.role, 'manage_users')) {
       throw new Error('Only Owners or Administrators can update user roles.');
     }
+    if (uid === user?.uid) {
+      throw new Error('You cannot change your own role.');
+    }
+    if ((role === 'admin' || role === 'owner') && user?.email?.toLowerCase() !== 'dion.stacey@gmail.com') {
+      throw new Error('Only the bootstrap owner can promote users to Owner or Administrator.');
+    }
     if (isDemoMode) return;
     if (!db) throw new Error('Not connected to Firestore.');
     try {
-      await updateDoc(doc(db, 'users', uid), { role, updatedAt: serverTimestamp() });
+      const target = usersList.find((u) => u.uid === uid);
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'users', uid), { role, updatedAt: serverTimestamp() });
+      const adminRef = doc(db, 'admins', uid);
       if (role === 'admin' || role === 'owner') {
-        const target = usersList.find((u) => u.uid === uid);
-        await setDoc(doc(db, 'admins', uid), {
+        batch.set(adminRef, {
           uid,
           email: target?.email || '',
           role,
           createdAt: serverTimestamp(),
         });
+      } else {
+        // Remove the privileged marker atomically with the role change.
+        batch.delete(adminRef);
       }
+      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
     }
