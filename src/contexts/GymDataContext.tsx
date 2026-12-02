@@ -1395,11 +1395,14 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     if (!member) throw new Error('Member not found.');
     if (cls.status !== 'scheduled') throw new Error('Cannot book a cancelled or completed class.');
     if (member.status !== 'active') throw new Error(`${member.fullName} does not have an active membership.`);
-    if (classBookings.some((b) => b.classId === classId && b.memberId === memberId && b.status !== 'cancelled')) {
+    const existingBooking = classBookings.find((b) => b.classId === classId && b.memberId === memberId);
+    if (existingBooking && existingBooking.status !== 'cancelled') {
       throw new Error(`${member.fullName} is already booked for this class.`);
     }
 
-    const bookingId = generateId('cb');
+    // Stable booking IDs prevent concurrent duplicate reservations for the same
+    // member/class pair. Application-generated IDs are short; cap defensively.
+    const bookingId = `cb_${classId.slice(0, 50)}_${memberId.slice(0, 50)}`;
     const nowIso = new Date().toISOString();
     const booking: ClassBooking = {
       id: bookingId,
@@ -1409,7 +1412,7 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       memberName: member.fullName,
       status: 'booked',
       bookedAt: nowIso,
-      createdAt: nowIso,
+      createdAt: existingBooking?.createdAt || nowIso,
       updatedAt: nowIso,
     };
 
@@ -1422,7 +1425,9 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
         classes: prev.classes.map((c) =>
           c.id === classId ? { ...c, enrolledCount: c.enrolledCount + 1, updatedAt: nowIso } : c
         ),
-        classBookings: [booking, ...prev.classBookings],
+        classBookings: existingBooking
+          ? prev.classBookings.map((b) => (b.id === existingBooking.id ? { ...booking, createdAt: b.createdAt } : b))
+          : [booking, ...prev.classBookings],
       }));
       return;
     }
@@ -1431,24 +1436,29 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     try {
       await runTransaction(db, async (tx) => {
         const clsRef = doc(db!, 'classes', classId);
+        const bookingRef = doc(db!, 'classBookings', bookingId);
         const clsSnap = await tx.get(clsRef);
+        const bookingSnap = await tx.get(bookingRef);
         if (!clsSnap.exists()) throw new Error('Class no longer exists.');
         const data = clsSnap.data() as GymClass;
-        if (data.enrolledCount >= data.capacity) {
-          throw new Error('Class is at full capacity.');
+        if (data.status !== 'scheduled') throw new Error('Class is no longer available.');
+        if (data.enrolledCount >= data.capacity) throw new Error('Class is at full capacity.');
+        if (bookingSnap.exists() && bookingSnap.data().status !== 'cancelled') {
+          throw new Error(`${member.fullName} is already booked for this class.`);
         }
+        const createdAt = bookingSnap.exists() ? bookingSnap.data().createdAt : serverTimestamp();
         tx.update(clsRef, {
           enrolledCount: data.enrolledCount + 1,
           updatedAt: serverTimestamp(),
         });
-        tx.set(doc(db!, 'classBookings', bookingId), {
+        tx.set(bookingRef, {
           ...booking,
-          createdAt: serverTimestamp(),
+          createdAt,
           updatedAt: serverTimestamp(),
         });
       });
     } catch (err) {
-      if (err instanceof Error && err.message.includes('capacity')) throw err;
+      if (err instanceof Error && /capacity|already booked|no longer exists|no longer available/.test(err.message)) throw err;
       handleFirestoreError(err, OperationType.WRITE, `classBookings/${bookingId}`);
     }
   };
@@ -1459,17 +1469,25 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     const nowIso = new Date().toISOString();
 
     if (isDemoMode) {
+      if (existing.status === status) return;
+      if (existing.status === 'attended') throw new Error('An attended booking cannot be changed.');
+      const classRecord = classes.find((c) => c.id === existing.classId);
+      if (status === 'booked' && existing.status === 'cancelled' && classRecord && classRecord.enrolledCount >= classRecord.capacity) {
+        throw new Error('Class is at full capacity.');
+      }
       updateDemo((prev) => ({
         ...prev,
         classBookings: prev.classBookings.map((b) => (b.id === bookingId ? { ...b, status, updatedAt: nowIso } : b)),
-        classes:
-          status === 'cancelled' && existing.status !== 'cancelled'
-            ? prev.classes.map((c) =>
-                c.id === existing.classId
-                  ? { ...c, enrolledCount: Math.max(0, c.enrolledCount - 1), updatedAt: nowIso }
-                  : c
-              )
-            : prev.classes,
+        classes: prev.classes.map((c) => {
+          if (c.id !== existing.classId) return c;
+          if (status === 'cancelled' && existing.status === 'booked') {
+            return { ...c, enrolledCount: Math.max(0, c.enrolledCount - 1), updatedAt: nowIso };
+          }
+          if (status === 'booked' && existing.status === 'cancelled') {
+            return { ...c, enrolledCount: Math.min(c.capacity, c.enrolledCount + 1), updatedAt: nowIso };
+          }
+          return c;
+        }),
       }));
       return;
     }
@@ -1478,15 +1496,27 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     try {
       await runTransaction(db, async (tx) => {
         const bRef = doc(db!, 'classBookings', bookingId);
-        const cRef = doc(db!, 'classes', existing.classId);
+        const bSnap = await tx.get(bRef);
+        if (!bSnap.exists()) throw new Error('Booking not found.');
+        const current = bSnap.data() as ClassBooking;
+        if (current.status === status) return;
+        if (current.status === 'attended') throw new Error('An attended booking cannot be changed.');
+        const cRef = doc(db!, 'classes', current.classId);
         const cSnap = await tx.get(cRef);
-        tx.update(bRef, { status, updatedAt: serverTimestamp() });
-        if (status === 'cancelled' && existing.status !== 'cancelled' && cSnap.exists()) {
-          const cur = (cSnap.data() as GymClass).enrolledCount || 0;
-          tx.update(cRef, { enrolledCount: Math.max(0, cur - 1), updatedAt: serverTimestamp() });
+        if (!cSnap.exists()) throw new Error('Class no longer exists.');
+        const clsData = cSnap.data() as GymClass;
+        if (status === 'booked' && current.status === 'cancelled' && clsData.enrolledCount >= clsData.capacity) {
+          throw new Error('Class is at full capacity.');
+        }
+        tx.update(bRef, { status, ...(status === 'booked' ? { bookedAt: nowIso } : {}), updatedAt: serverTimestamp() });
+        if (status === 'cancelled' && current.status === 'booked') {
+          tx.update(cRef, { enrolledCount: Math.max(0, clsData.enrolledCount - 1), updatedAt: serverTimestamp() });
+        } else if (status === 'booked' && current.status === 'cancelled') {
+          tx.update(cRef, { enrolledCount: clsData.enrolledCount + 1, updatedAt: serverTimestamp() });
         }
       });
     } catch (err) {
+      if (err instanceof Error && /capacity|Booking not found|attended booking|Class no longer exists/.test(err.message)) throw err;
       handleFirestoreError(err, OperationType.UPDATE, `classBookings/${bookingId}`);
     }
   };
