@@ -63,7 +63,12 @@ export const manageClassBooking = onCall({ region: 'us-central1' }, async (reque
     const bs = await tx.get(bookingRef);
     if (!bs.exists) throw new HttpsError('not-found', 'Booking not found.');
     const booking = bs.data()!, memberId = validId(booking.memberId, 'member ID');
-    if (!staff && !(await ownsMember(memberId))) throw new HttpsError('permission-denied', 'You can only update your own booking.');
+    const memberSnap = await tx.get(db.doc(`members/${memberId}`));
+    if (!memberSnap.exists) throw new HttpsError('not-found', 'Member no longer exists.');
+    const member = memberSnap.data()!;
+    if (!staff && member.ownerUid !== uid && user.memberId !== memberId) {
+      throw new HttpsError('permission-denied', 'You can only update your own booking.');
+    }
     if (status === 'attended' && !staff) throw new HttpsError('permission-denied', 'Only staff may mark attendance.');
     if (booking.status === status) return;
     if (booking.status === 'attended' || (booking.status === 'cancelled' && status === 'attended')) throw new HttpsError('failed-precondition', 'This booking status cannot be changed.');
