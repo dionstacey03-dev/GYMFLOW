@@ -79,7 +79,7 @@ npm run preview
 
 The Firestore rules are maintained in `firestore.rules`. Review them against your own user roles and data model before deploying.
 
-The rules currently contain a bootstrap-owner email used to initialize privileged access. **Replace that email with the verified owner account for your Firebase project before production deployment.** Keep the bootstrap identity controlled and do not use a shared account.
+The rules currently contain a bootstrap-owner email used to initialize privileged access. **Replace that email in both `firestore.rules` and the bootstrap-owner check in `src/contexts/GymDataContext.tsx` with the verified owner account for your Firebase project before production deployment.** Keep the bootstrap identity controlled and do not use a shared account.
 
 Deploy rules with the Firebase CLI after linking the correct Firebase project:
 
