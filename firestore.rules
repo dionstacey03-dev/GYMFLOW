@@ -657,7 +657,8 @@ service cloud.firestore {
       allow create: if isValidId(classId) && isStaff()
         && isValidGymClass(incoming())
         && exists(/databases/$(database)/documents/trainers/$(incoming().trainerId))
-        && isValidTimestampFieldsOnCreate(incoming());
+        && isValidTimestampFieldsOnCreate(incoming())
+        && incoming().enrolledCount == 0;
       // Enrollment count is server-owned; callable Admin SDK writes bypass rules.
       allow update: if isValidId(classId) && isSignedIn()
         && isValidGymClass(incoming())
