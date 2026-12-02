@@ -1491,6 +1491,9 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     if (isDemoMode) {
       if (existing.status === status) return;
       if (existing.status === 'attended') throw new Error('An attended booking cannot be changed.');
+      if (existing.status === 'cancelled' && status === 'attended') {
+        throw new Error('A cancelled booking cannot be marked attended.');
+      }
       const classRecord = classes.find((c) => c.id === existing.classId);
       if (status === 'booked' && existing.status === 'cancelled' && classRecord && classRecord.enrolledCount >= classRecord.capacity) {
         throw new Error('Class is at full capacity.');
@@ -1521,6 +1524,9 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
         const current = bSnap.data() as ClassBooking;
         if (current.status === status) return;
         if (current.status === 'attended') throw new Error('An attended booking cannot be changed.');
+        if (current.status === 'cancelled' && status === 'attended') {
+          throw new Error('A cancelled booking cannot be marked attended.');
+        }
         const cRef = doc(db!, 'classes', current.classId);
         const cSnap = await tx.get(cRef);
         if (!cSnap.exists()) throw new Error('Class no longer exists.');
