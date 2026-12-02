@@ -472,7 +472,7 @@ service cloud.firestore {
             'status', 'assignedTrainerId', 'assignedTrainerName', 'archived', 'updatedAt'
           ])
         ) || (
-          existing().ownerUid == request.auth.uid
+          ownsMember(memberId)
           && incoming().id == existing().id
           && incoming().ownerUid == existing().ownerUid
           && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'address', 'emergencyContactName', 'emergencyContactPhone', 'updatedAt'])
