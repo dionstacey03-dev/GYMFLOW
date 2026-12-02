@@ -298,6 +298,18 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
 
     setLoading(true);
     setError(null);
+    // Clear previously authenticated data immediately when the account or role
+    // changes; listeners may take a moment to deliver the new scoped snapshot.
+    setFsMembers([]);
+    setFsMemberships([]);
+    setFsAttendance([]);
+    setFsPayments([]);
+    setFsProgressLogs([]);
+    setFsWorkoutLogs([]);
+    setFsClassBookings([]);
+    setFsWorkoutPlans([]);
+    setFsNotifications([]);
+    setFsUsersList([]);
     const unsubs: Array<() => void> = [];
     const isStaff = hasPermission(user.role, 'manage_members') || user.role === 'trainer';
 
