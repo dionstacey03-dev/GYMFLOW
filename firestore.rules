@@ -510,8 +510,8 @@ service cloud.firestore {
     }
 
     match /memberships/{membershipId} {
-      allow get: if isValidId(membershipId) && isSignedIn() && (isStaff() || existing().authorizedByUid == request.auth.uid);
-      allow list: if isSignedIn() && (existing().authorizedByUid == request.auth.uid || isStaff());
+      allow get: if isValidId(membershipId) && isSignedIn() && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isSignedIn() && (isStaff() || ownsMember(existing().memberId));
       allow create: if isValidId(membershipId) && isStaff()
         && isValidMembershipRecord(incoming())
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
@@ -530,8 +530,8 @@ service cloud.firestore {
     }
 
     match /attendance/{attendanceId} {
-      allow get: if isValidId(attendanceId) && isSignedIn() && (isStaff() || existing().recordedByUid == request.auth.uid);
-      allow list: if isSignedIn() && (existing().recordedByUid == request.auth.uid || isStaff());
+      allow get: if isValidId(attendanceId) && isSignedIn() && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isSignedIn() && (isStaff() || ownsMember(existing().memberId));
       allow create: if isValidId(attendanceId) && isStaff()
         && isValidAttendance(incoming())
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
@@ -549,8 +549,8 @@ service cloud.firestore {
     }
 
     match /payments/{paymentId} {
-      allow get: if isValidId(paymentId) && isSignedIn() && (isStaff() || existing().recordedByUid == request.auth.uid);
-      allow list: if isSignedIn() && (existing().recordedByUid == request.auth.uid || isStaff());
+      allow get: if isValidId(paymentId) && isSignedIn() && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isSignedIn() && (isStaff() || ownsMember(existing().memberId));
       allow create: if isValidId(paymentId) && isStaff()
         && isValidPayment(incoming())
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
@@ -611,8 +611,8 @@ service cloud.firestore {
     }
 
     match /progressLogs/{logId} {
-      allow get: if isValidId(logId) && isSignedIn();
-      allow list: if isSignedIn() && existing().weightKg > 0;
+      allow get: if isValidId(logId) && isSignedIn() && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isSignedIn() && (isStaff() || ownsMember(existing().memberId));
       allow create: if isValidId(logId) && isTrainerOrAdmin()
         && isValidProgressLog(incoming())
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
