@@ -913,7 +913,7 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       });
       return { ...newAtt, id: attendanceId };
     } catch (err) {
-      if (err instanceof Error && err.message.includes('already checked in')) throw err;
+      if (err instanceof Error && err.message.includes('attendance record today')) throw err;
       handleFirestoreError(err, OperationType.CREATE, 'attendance/daily-check-in');
     }
   };
