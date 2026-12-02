@@ -1,0 +1,425 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated application user with role-based access permissions",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin", "trainer", "receptionist", "member"] },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "trainerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted marker document designating owner or administrator privileges",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Gym member profile and membership summary",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberCode": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 300 },
+        "emergencyContactName": { "type": "string", "maxLength": 120 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 32 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "registrationDate": { "type": "string", "maxLength": 30 },
+        "planId": { "type": "string", "maxLength": 128 },
+        "planName": { "type": "string", "maxLength": 100 },
+        "membershipStartDate": { "type": "string", "maxLength": 30 },
+        "membershipExpiryDate": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["active", "expired", "suspended", "pending"] },
+        "assignedTrainerId": { "type": "string", "maxLength": 128 },
+        "assignedTrainerName": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "qrToken": { "type": "string", "maxLength": 128 },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "memberCode", "fullName", "email", "phone", "status", "ownerUid", "qrToken", "archived", "createdAt", "updatedAt"]
+    },
+    "MemberPrivateNote": {
+      "title": "MemberPrivateNote",
+      "description": "Restricted medical or fitness note for a member",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["medical", "fitness", "general"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "memberId", "authorUid", "authorName", "category", "content", "createdAt", "updatedAt"]
+    },
+    "MembershipPlan": {
+      "title": "MembershipPlan",
+      "description": "Membership tier and pricing configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "billingCycle": { "type": "string", "enum": ["daily", "weekly", "monthly", "quarterly", "half_yearly", "annual", "custom"] },
+        "durationDays": { "type": "number" },
+        "price": { "type": "number" },
+        "description": { "type": "string", "maxLength": 600 },
+        "accessPrivileges": { "type": "array" },
+        "trainingSessionsIncluded": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "billingCycle", "durationDays", "price", "status", "createdAt", "updatedAt"]
+    },
+    "MembershipRecord": {
+      "title": "MembershipRecord",
+      "description": "Membership lifecycle record and renewal history",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "planId": { "type": "string", "maxLength": 128 },
+        "planName": { "type": "string", "maxLength": 100 },
+        "startDate": { "type": "string", "maxLength": 30 },
+        "expiryDate": { "type": "string", "maxLength": 30 },
+        "price": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "expired", "suspended", "cancelled", "pending"] },
+        "actionType": { "type": "string", "enum": ["assigned", "renewed", "upgraded", "downgraded", "suspended", "cancelled"] },
+        "authorizedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "memberId", "memberName", "planId", "planName", "startDate", "expiryDate", "price", "status", "actionType", "authorizedByUid", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily check-in and check-out event",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberCode": { "type": "string", "maxLength": 32 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "checkInTime": { "type": "string", "maxLength": 40 },
+        "checkOutTime": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 16 },
+        "method": { "type": "string", "enum": ["qr", "manual"] },
+        "status": { "type": "string", "enum": ["checked_in", "checked_out"] },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "memberId", "memberCode", "memberName", "checkInTime", "date", "method", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Financial transaction and invoice record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "membershipId": { "type": "string", "maxLength": 128 },
+        "planName": { "type": "string", "maxLength": 100 },
+        "amount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "method": { "type": "string", "enum": ["cash", "card", "bank_transfer", "online", "other"] },
+        "paymentDate": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["paid", "pending", "failed", "refunded", "partially_paid"] },
+        "referenceNumber": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "invoiceNumber", "memberId", "memberName", "planName", "amount", "amountPaid", "currency", "method", "paymentDate", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "Trainer": {
+      "title": "Trainer",
+      "description": "Gym trainer public profile and scheduling availability",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "trainerCode": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "specialization": { "type": "string", "maxLength": 160 },
+        "certifications": { "type": "array" },
+        "experienceYears": { "type": "number" },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "availability": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["active", "on_leave", "inactive"] },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "trainerCode", "name", "email", "phone", "specialization", "experienceYears", "availability", "status", "createdAt", "updatedAt"]
+    },
+    "TrainerCompensation": {
+      "title": "TrainerCompensation",
+      "description": "Restricted trainer compensation details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "trainerId": { "type": "string", "maxLength": 128 },
+        "baseSalary": { "type": "number" },
+        "commissionRate": { "type": "number" },
+        "paySchedule": { "type": "string", "enum": ["monthly", "biweekly"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "trainerId", "baseSalary", "commissionRate", "paySchedule", "updatedAt"]
+    },
+    "Exercise": {
+      "title": "Exercise",
+      "description": "Reusable exercise library entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["chest", "back", "shoulders", "arms", "legs", "core", "cardio", "mobility"] },
+        "equipment": { "type": "string", "maxLength": 100 },
+        "difficulty": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "instructions": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "equipment", "difficulty", "createdAt", "updatedAt"]
+    },
+    "WorkoutPlan": {
+      "title": "WorkoutPlan",
+      "description": "Structured training plan assigned to a member",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 800 },
+        "difficulty": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "targetMuscleGroups": { "type": "array" },
+        "durationWeeks": { "type": "number" },
+        "exercises": { "type": "array" },
+        "assignedMemberId": { "type": "string", "maxLength": 128 },
+        "assignedMemberName": { "type": "string", "maxLength": 120 },
+        "assignedTrainerId": { "type": "string", "maxLength": 128 },
+        "assignedTrainerName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "difficulty", "durationWeeks", "exercises", "createdAt", "updatedAt"]
+    },
+    "ProgressLog": {
+      "title": "ProgressLog",
+      "description": "Member fitness progress measurement and PR entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 30 },
+        "weightKg": { "type": "number" },
+        "bodyFatPct": { "type": "number" },
+        "chestCm": { "type": "number" },
+        "waistCm": { "type": "number" },
+        "workoutsCompleted": { "type": "number" },
+        "personalRecord": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "memberId", "date", "weightKg", "workoutsCompleted", "createdAt", "updatedAt"]
+    },
+    "WorkoutSessionLog": {
+      "title": "WorkoutSessionLog",
+      "description": "Member workout session log capturing exercises, sets, reps, and weights",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "memberUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workoutPlanId": { "type": "string", "maxLength": 128 },
+        "workoutPlanName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 30 },
+        "durationMinutes": { "type": "number" },
+        "exercises": { "type": "array" },
+        "totalVolumeKg": { "type": "number" },
+        "totalSets": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "memberId", "memberName", "memberUid", "date", "exercises", "totalVolumeKg", "totalSets", "createdAt", "updatedAt"]
+    },
+    "GymClass": {
+      "title": "GymClass",
+      "description": "Scheduled group or personal training session",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 120 },
+        "classType": { "type": "string", "enum": ["yoga", "zumba", "hiit", "crossfit", "strength", "spin", "personal_training", "custom"] },
+        "trainerId": { "type": "string", "maxLength": 128 },
+        "trainerName": { "type": "string", "maxLength": 120 },
+        "room": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 16 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "capacity": { "type": "number" },
+        "enrolledCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["scheduled", "cancelled", "completed"] },
+        "description": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "classType", "trainerId", "trainerName", "room", "date", "startTime", "endTime", "capacity", "enrolledCount", "status", "createdAt", "updatedAt"]
+    },
+    "ClassBooking": {
+      "title": "ClassBooking",
+      "description": "Member reservation for a scheduled class",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "classTitle": { "type": "string", "maxLength": 120 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["booked", "attended", "cancelled"] },
+        "bookedAt": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "classTitle", "memberId", "memberName", "status", "bookedAt", "createdAt", "updatedAt"]
+    },
+    "Equipment": {
+      "title": "Equipment",
+      "description": "Gym equipment inventory asset",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "quantity": { "type": "number" },
+        "purchaseDate": { "type": "string", "maxLength": 20 },
+        "warrantyExpiry": { "type": "string", "maxLength": 20 },
+        "lastMaintenanceDate": { "type": "string", "maxLength": 20 },
+        "nextMaintenanceDate": { "type": "string", "maxLength": 20 },
+        "condition": { "type": "string", "enum": ["excellent", "good", "fair", "needs_repair"] },
+        "status": { "type": "string", "enum": ["available", "in_use", "under_maintenance", "out_of_service"] },
+        "location": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "quantity", "condition", "status", "location", "createdAt", "updatedAt"]
+    },
+    "MaintenanceRecord": {
+      "title": "MaintenanceRecord",
+      "description": "Equipment maintenance and inspection log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "equipmentId": { "type": "string", "maxLength": 128 },
+        "equipmentName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 20 },
+        "type": { "type": "string", "enum": ["routine", "repair", "inspection"] },
+        "technician": { "type": "string", "maxLength": 120 },
+        "cost": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["scheduled", "in_progress", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "equipmentId", "equipmentName", "date", "type", "technician", "cost", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification alert",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["membership_expiration", "payment_reminder", "payment_confirmation", "class_reminder", "booking_confirmation", "attendance_alert", "trainer_assignment", "system_announcement"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 500 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "targetRole": { "type": "string", "maxLength": 32 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "title", "message", "read", "createdAt", "updatedAt"]
+    },
+    "GymSettings": {
+      "title": "GymSettings",
+      "description": "Global gym profile, billing, and preferences",
+      "type": "object",
+      "properties": {
+        "gymName": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "openingHours": { "type": "string", "maxLength": 160 },
+        "currency": { "type": "string", "enum": ["LKR", "USD", "EUR", "GBP", "CAD", "AUD", "INR"] },
+        "locale": { "type": "string", "maxLength": 24 },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "taxRatePct": { "type": "number" },
+        "invoicePrefix": { "type": "string", "maxLength": 16 },
+        "defaultPlanId": { "type": "string", "maxLength": 128 },
+        "autoExpireAlertsDays": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymName", "currency", "taxRatePct", "invoicePrefix", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "User profiles and RBAC roles" },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminMarker" }, "description": "Trusted owner and admin privilege markers" },
+    "/members/{memberId}": { "schema": { "$ref": "#/entities/Member" }, "description": "Gym member records" },
+    "/members/{memberId}/privateNotes/{noteId}": { "schema": { "$ref": "#/entities/MemberPrivateNote" }, "description": "Restricted medical/fitness notes" },
+    "/membershipPlans/{planId}": { "schema": { "$ref": "#/entities/MembershipPlan" }, "description": "Membership plans catalog" },
+    "/memberships/{membershipId}": { "schema": { "$ref": "#/entities/MembershipRecord" }, "description": "Membership history and assignments" },
+    "/attendance/{attendanceId}": { "schema": { "$ref": "#/entities/AttendanceRecord" }, "description": "Attendance check-in/out logs" },
+    "/payments/{paymentId}": { "schema": { "$ref": "#/entities/PaymentRecord" }, "description": "Financial transactions and invoices" },
+    "/trainers/{trainerId}": { "schema": { "$ref": "#/entities/Trainer" }, "description": "Trainer directory profiles" },
+    "/trainers/{trainerId}/compensation/{compId}": { "schema": { "$ref": "#/entities/TrainerCompensation" }, "description": "Restricted trainer compensation records" },
+    "/exercises/{exerciseId}": { "schema": { "$ref": "#/entities/Exercise" }, "description": "Exercise library" },
+    "/workoutPlans/{workoutPlanId}": { "schema": { "$ref": "#/entities/WorkoutPlan" }, "description": "Workout plans" },
+    "/progressLogs/{logId}": { "schema": { "$ref": "#/entities/ProgressLog" }, "description": "Member fitness progress entries" },
+    "/workoutLogs/{logId}": { "schema": { "$ref": "#/entities/WorkoutSessionLog" }, "description": "Member workout session logs with sets, reps, and weights" },
+    "/classes/{classId}": { "schema": { "$ref": "#/entities/GymClass" }, "description": "Scheduled gym classes" },
+    "/classBookings/{bookingId}": { "schema": { "$ref": "#/entities/ClassBooking" }, "description": "Class reservations" },
+    "/equipment/{equipmentId}": { "schema": { "$ref": "#/entities/Equipment" }, "description": "Equipment inventory" },
+    "/maintenanceRecords/{recordId}": { "schema": { "$ref": "#/entities/MaintenanceRecord" }, "description": "Equipment maintenance records" },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "In-app notifications" },
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/GymSettings" }, "description": "Gym configuration settings" }
+  }
+}
