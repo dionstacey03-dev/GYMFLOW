@@ -664,8 +664,14 @@ service cloud.firestore {
           && existing().status != 'completed'
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'classType', 'trainerId', 'trainerName', 'room', 'date', 'startTime', 'endTime', 'capacity', 'enrolledCount', 'status', 'description', 'updatedAt'])
         ) || (
-          existing().status == 'scheduled'
-          && incoming().enrolledCount <= existing().capacity
+          isSignedIn()
+          && existing().status == 'scheduled'
+          && incoming().capacity == existing().capacity
+          && incoming().enrolledCount <= incoming().capacity
+          && (
+            incoming().enrolledCount == existing().enrolledCount + 1
+            || incoming().enrolledCount == existing().enrolledCount - 1
+          )
           && incoming().diff(existing()).affectedKeys().hasOnly(['enrolledCount', 'updatedAt'])
         )
       );
@@ -687,25 +693,21 @@ service cloud.firestore {
       allow update: if isValidId(bookingId) && isSignedIn()
         && isValidClassBooking(incoming())
         && isValidTimestampFieldsOnUpdate(incoming())
-        && isAdmin() || (
-          isValidId(bookingId) && isSignedIn()
-          && isValidClassBooking(incoming())
-          && isValidTimestampFieldsOnUpdate(incoming())
-          && isStaff()
-          && existing().status != 'attended'
-          && incoming().classId == existing().classId
-          && incoming().memberId == existing().memberId
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-        ) || (
-          isValidId(bookingId) && isSignedIn()
-          && isValidClassBooking(incoming())
-          && isValidTimestampFieldsOnUpdate(incoming())
-          && ownsMember(existing().memberId)
-          && existing().status == 'booked'
-          && incoming().status == 'cancelled'
-          && incoming().classId == existing().classId
-          && incoming().memberId == existing().memberId
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          isAdmin() || (
+            isStaff()
+            && existing().status != 'attended'
+            && incoming().classId == existing().classId
+            && incoming().memberId == existing().memberId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) || (
+            ownsMember(existing().memberId)
+            && existing().status == 'booked'
+            && incoming().status == 'cancelled'
+            && incoming().classId == existing().classId
+            && incoming().memberId == existing().memberId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
         );
       allow delete: if isValidId(bookingId) && isAdmin();
     }
