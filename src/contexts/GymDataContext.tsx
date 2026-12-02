@@ -353,10 +353,12 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     attach<MembershipPlan>('membershipPlans', setFsPlans);
     attach<Trainer>('trainers', setFsTrainers);
     attach<Exercise>('exercises', setFsExercises);
-    attach<WorkoutPlan>('workoutPlans', setFsWorkoutPlans);
-    attach<ProgressLog>('progressLogs', setFsProgressLogs);
+    if (isStaff) {
+      attach<WorkoutPlan>('workoutPlans', setFsWorkoutPlans);
+      attach<ProgressLog>('progressLogs', setFsProgressLogs);
+      attach<ClassBooking>('classBookings', setFsClassBookings);
+    }
     attach<GymClass>('classes', setFsClasses);
-    attach<ClassBooking>('classBookings', setFsClassBookings);
     attach<Equipment>('equipment', setFsEquipment);
 
     if (user.role === 'owner' || user.role === 'admin') {
