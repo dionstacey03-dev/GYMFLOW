@@ -39,7 +39,8 @@ import type {
   WorkoutPlan,
   WorkoutSessionLog,
 } from '../types/gym';
-import { db, handleFirestoreError, OperationType } from '../services/firebase';
+import { app, db, handleFirestoreError, OperationType } from '../services/firebase';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { createDemoSeedData, type GymDataset } from '../services/seedData';
 import { useAuth } from './AuthContext';
 import { addDaysISO, generateId, getTodayISO } from '../utils/formatters';
@@ -1444,41 +1445,13 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    if (!db) throw new Error('Not connected to Firestore.');
+    if (!app) throw new Error('Firebase is not configured.');
     try {
-      await runTransaction(db, async (tx) => {
-        const clsRef = doc(db!, 'classes', classId);
-        const bookingRef = doc(db!, 'classBookings', bookingId);
-        const clsSnap = await tx.get(clsRef);
-        const bookingSnap = await tx.get(bookingRef);
-        if (!clsSnap.exists()) throw new Error('Class no longer exists.');
-        const data = clsSnap.data() as GymClass;
-        if (data.status !== 'scheduled') throw new Error('Class is no longer available.');
-        if (data.enrolledCount >= data.capacity) throw new Error('Class is at full capacity.');
-        if (bookingSnap.exists() && bookingSnap.data().status !== 'cancelled') {
-          throw new Error(`${member.fullName} is already booked for this class.`);
-        }
-        tx.update(clsRef, {
-          enrolledCount: data.enrolledCount + 1,
-          updatedAt: serverTimestamp(),
-        });
-        if (bookingSnap.exists()) {
-          // Keep immutable booking identity fields unchanged on rebooking.
-          tx.update(bookingRef, {
-            status: 'booked',
-            bookedAt: nowIso,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          tx.set(bookingRef, {
-            ...booking,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      });
+      const call = httpsCallable(getFunctions(app), 'manageClassBooking');
+      await call({ action: 'book', classId, memberId });
     } catch (err) {
-      if (err instanceof Error && /capacity|already booked|no longer exists|no longer available/.test(err.message)) throw err;
+      const message = err instanceof Error ? err.message : 'Unable to book this class.';
+      if (/capacity|already booked|no longer exists|no longer available|active membership|permission/i.test(message)) throw new Error(message);
       handleFirestoreError(err, OperationType.WRITE, `classBookings/${bookingId}`);
     }
   };
@@ -1515,34 +1488,13 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    if (!db) throw new Error('Not connected to Firestore.');
+    if (!app) throw new Error('Firebase is not configured.');
     try {
-      await runTransaction(db, async (tx) => {
-        const bRef = doc(db!, 'classBookings', bookingId);
-        const bSnap = await tx.get(bRef);
-        if (!bSnap.exists()) throw new Error('Booking not found.');
-        const current = bSnap.data() as ClassBooking;
-        if (current.status === status) return;
-        if (current.status === 'attended') throw new Error('An attended booking cannot be changed.');
-        if (current.status === 'cancelled' && status === 'attended') {
-          throw new Error('A cancelled booking cannot be marked attended.');
-        }
-        const cRef = doc(db!, 'classes', current.classId);
-        const cSnap = await tx.get(cRef);
-        if (!cSnap.exists()) throw new Error('Class no longer exists.');
-        const clsData = cSnap.data() as GymClass;
-        if (status === 'booked' && current.status === 'cancelled' && clsData.enrolledCount >= clsData.capacity) {
-          throw new Error('Class is at full capacity.');
-        }
-        tx.update(bRef, { status, ...(status === 'booked' ? { bookedAt: nowIso } : {}), updatedAt: serverTimestamp() });
-        if (status === 'cancelled' && current.status === 'booked') {
-          tx.update(cRef, { enrolledCount: Math.max(0, clsData.enrolledCount - 1), updatedAt: serverTimestamp() });
-        } else if (status === 'booked' && current.status === 'cancelled') {
-          tx.update(cRef, { enrolledCount: clsData.enrolledCount + 1, updatedAt: serverTimestamp() });
-        }
-      });
+      const call = httpsCallable(getFunctions(app), 'manageClassBooking');
+      await call({ action: 'setStatus', bookingId, status });
     } catch (err) {
-      if (err instanceof Error && /capacity|Booking not found|attended booking|Class no longer exists/.test(err.message)) throw err;
+      const message = err instanceof Error ? err.message : 'Unable to update this booking.';
+      if (/capacity|booking not found|attended booking|class no longer exists|permission|invalid status/i.test(message)) throw new Error(message);
       handleFirestoreError(err, OperationType.UPDATE, `classBookings/${bookingId}`);
     }
   };
