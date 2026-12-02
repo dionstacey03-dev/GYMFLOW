@@ -658,23 +658,16 @@ service cloud.firestore {
         && isValidGymClass(incoming())
         && exists(/databases/$(database)/documents/trainers/$(incoming().trainerId))
         && isValidTimestampFieldsOnCreate(incoming());
-      allow update: if isValidId(classId) && isSignedIn() && isValidGymClass(incoming()) && isValidTimestampFieldsOnUpdate(incoming()) && (
-        isAdmin() || (
-          isStaff()
-          && existing().status != 'completed'
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'classType', 'trainerId', 'trainerName', 'room', 'date', 'startTime', 'endTime', 'capacity', 'enrolledCount', 'status', 'description', 'updatedAt'])
-        ) || (
-          isSignedIn()
-          && existing().status == 'scheduled'
-          && incoming().capacity == existing().capacity
-          && incoming().enrolledCount <= incoming().capacity
-          && (
-            incoming().enrolledCount == existing().enrolledCount + 1
-            || incoming().enrolledCount == existing().enrolledCount - 1
-          )
-          && incoming().diff(existing()).affectedKeys().hasOnly(['enrolledCount', 'updatedAt'])
-        )
-      );
+      // Enrollment count is server-owned; callable Admin SDK writes bypass rules.
+      allow update: if isValidId(classId) && isSignedIn()
+        && isValidGymClass(incoming())
+        && isValidTimestampFieldsOnUpdate(incoming())
+        && isStaff()
+        && existing().status != 'completed'
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'classType', 'trainerId', 'trainerName', 'room', 'date',
+          'startTime', 'endTime', 'capacity', 'status', 'description', 'updatedAt'
+        ]);
       allow delete: if isValidId(classId) && isAdmin();
     }
 
@@ -684,34 +677,8 @@ service cloud.firestore {
       allow list: if isValidId(bookingId) && isSignedIn()
         && (isStaff() || ownsMember(existing().memberId))
         && existing().status in ['booked', 'attended', 'cancelled'];
-      allow create: if isValidId(bookingId) && isSignedIn()
-        && isValidClassBooking(incoming())
-        && exists(/databases/$(database)/documents/classes/$(incoming().classId))
-        && exists(/databases/$(database)/documents/members/$(incoming().memberId))
-        && (isStaff() || ownsMember(incoming().memberId))
-        && isValidTimestampFieldsOnCreate(incoming());
-      allow update: if isValidId(bookingId) && isSignedIn()
-        && isValidClassBooking(incoming())
-        && isValidTimestampFieldsOnUpdate(incoming())
-        && (
-          ((isAdmin() || isStaff())
-            && existing().status != 'attended'
-            && !(existing().status == 'cancelled' && incoming().status == 'attended')
-            && incoming().classId == existing().classId
-            && incoming().memberId == existing().memberId
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookedAt', 'updatedAt'])
-          ) || (
-            ownsMember(existing().memberId)
-            && (
-              (existing().status == 'booked' && incoming().status == 'cancelled')
-              || (existing().status == 'cancelled' && incoming().status == 'booked')
-            )
-            && incoming().classId == existing().classId
-            && incoming().memberId == existing().memberId
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookedAt', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(bookingId) && isAdmin();
+      // All booking mutations, including staff attendance changes, are server-only.
+      allow create, update, delete: if false;
     }
 
     match /equipment/{equipmentId} {
