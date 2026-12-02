@@ -52,7 +52,13 @@ service cloud.firestore {
       return isSignedIn()
         && isValidId(memberId)
         && exists(/databases/$(database)/documents/members/$(memberId))
-        && get(/databases/$(database)/documents/members/$(memberId)).data.ownerUid == request.auth.uid;
+        && (
+          get(/databases/$(database)/documents/members/$(memberId)).data.ownerUid == request.auth.uid
+          || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.memberId == memberId
+          )
+        );
     }
 
     function isTrainerOrAdmin() {
@@ -451,8 +457,8 @@ service cloud.firestore {
     }
 
     match /members/{memberId} {
-      allow get: if isValidId(memberId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isStaff());
-      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isStaff());
+      allow get: if isValidId(memberId) && isSignedIn() && (ownsMember(memberId) || isStaff());
+      allow list: if isSignedIn() && (ownsMember(existing().id) || isStaff());
       allow create: if isValidId(memberId) && isStaff() && isValidMember(incoming()) && isValidTimestampFieldsOnCreate(incoming());
       allow update: if isValidId(memberId) && isSignedIn() && isValidMember(incoming()) && isValidTimestampFieldsOnUpdate(incoming()) && (
         isAdmin() || (
