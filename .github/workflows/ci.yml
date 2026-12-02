@@ -2,7 +2,7 @@ name: GYMFLOW CI
 
 on:
   push:
-    branches: [main, security-reliability-upgrade]
+    branches: [main, security-reliability-upgrade, trusted-class-booking-backend]
   pull_request:
     branches: [main]
 
@@ -22,3 +22,7 @@ jobs:
         run: npm run lint
       - name: Build production bundle
         run: npm run build
+      - name: Install Cloud Functions dependencies
+        run: npm install --prefix functions
+      - name: Build Cloud Functions
+        run: npm run build --prefix functions
