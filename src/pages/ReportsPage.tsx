@@ -55,14 +55,18 @@ export function ReportsPage() {
         const rows = payments.filter(
           (p) => (p.status === 'paid' || p.status === 'partially_paid') && p.paymentDate >= startDate && p.paymentDate <= endDate
         );
-        const total = rows.reduce((s, r) => s + r.amountPaid, 0);
+        // Never add amounts from different currencies without an explicit FX rate.
+        const localCurrencyRows = rows.filter((r) => (r.currency || settings.currency) === settings.currency);
+        const otherCurrencyCount = rows.length - localCurrencyRows.length;
+        const total = localCurrencyRows.reduce((s, r) => s + r.amountPaid, 0);
         return {
           summary: [
-            { label: 'Settled Revenue', value: formatCurrency(total, settings.currency) },
+            { label: `Settled Revenue (${settings.currency})`, value: formatCurrency(total, settings.currency) },
             { label: 'Invoices Count', value: String(rows.length) },
-            { label: 'Average Ticket', value: formatCurrency(rows.length ? total / rows.length : 0, settings.currency) },
+            { label: `Average Ticket (${settings.currency})`, value: formatCurrency(localCurrencyRows.length ? total / localCurrencyRows.length : 0, settings.currency) },
+            ...(otherCurrencyCount ? [{ label: 'Invoices in Other Currencies', value: String(otherCurrencyCount) }] : []),
           ],
-          chart: rows.slice(0, 12).map((r) => ({ name: r.invoiceNumber, value: r.amountPaid })),
+          chart: localCurrencyRows.slice(0, 12).map((r) => ({ name: r.invoiceNumber, value: r.amountPaid })),
           csv: rows.map((r) => ({ Invoice: r.invoiceNumber, Member: r.memberName, Date: r.paymentDate, Currency: r.currency || settings.currency, AmountPaid: r.amountPaid, Method: r.method })),
           tableRows: rows.map((r) => ({ id: r.id, col1: r.invoiceNumber, col2: r.memberName, col3: formatDate(r.paymentDate), col4: formatCurrency(r.amountPaid, r.currency) })),
           headers: ['Invoice', 'Member', 'Date', 'Collected'],
@@ -70,13 +74,16 @@ export function ReportsPage() {
       }
       case 'outstanding': {
         const rows = payments.filter((p) => p.status === 'pending' || p.status === 'partially_paid');
-        const totalDue = rows.reduce((s, p) => s + Math.max(0, p.amount - p.amountPaid), 0);
+        const localCurrencyRows = rows.filter((r) => (r.currency || settings.currency) === settings.currency);
+        const otherCurrencyCount = rows.length - localCurrencyRows.length;
+        const totalDue = localCurrencyRows.reduce((s, p) => s + Math.max(0, p.amount - p.amountPaid), 0);
         return {
           summary: [
-            { label: 'Total Outstanding', value: formatCurrency(totalDue, settings.currency) },
+            { label: `Outstanding (${settings.currency})`, value: formatCurrency(totalDue, settings.currency) },
             { label: 'Open Invoices', value: String(rows.length) },
+            ...(otherCurrencyCount ? [{ label: 'Invoices in Other Currencies', value: String(otherCurrencyCount) }] : []),
           ],
-          chart: rows.map((r) => ({ name: r.memberName.split(' ')[0], value: Number((r.amount - r.amountPaid).toFixed(2)) })),
+          chart: localCurrencyRows.map((r) => ({ name: r.memberName.split(' ')[0], value: Number((r.amount - r.amountPaid).toFixed(2)) })),
           csv: rows.map((r) => ({ Invoice: r.invoiceNumber, Member: r.memberName, Currency: r.currency || settings.currency, BalanceDue: (r.amount - r.amountPaid).toFixed(2), Status: r.status })),
           tableRows: rows.map((r) => ({ id: r.id, col1: r.invoiceNumber, col2: r.memberName, col3: r.status, col4: formatCurrency(r.amount - r.amountPaid, r.currency) })),
           headers: ['Invoice', 'Member', 'Status', 'Balance Due'],

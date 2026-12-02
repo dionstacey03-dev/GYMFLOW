@@ -298,6 +298,18 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
 
     setLoading(true);
     setError(null);
+    // Clear previously authenticated data immediately when the account or role
+    // changes; listeners may take a moment to deliver the new scoped snapshot.
+    setFsMembers([]);
+    setFsMemberships([]);
+    setFsAttendance([]);
+    setFsPayments([]);
+    setFsProgressLogs([]);
+    setFsWorkoutLogs([]);
+    setFsClassBookings([]);
+    setFsWorkoutPlans([]);
+    setFsNotifications([]);
+    setFsUsersList([]);
     const unsubs: Array<() => void> = [];
     const isStaff = hasPermission(user.role, 'manage_members') || user.role === 'trainer';
 
@@ -331,10 +343,21 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       attach<AppNotification>('notifications', setFsNotifications);
       attach<WorkoutSessionLog>('workoutLogs', setFsWorkoutLogs);
     } else {
-      attach<Member>('members', setFsMembers, query(collection(db, 'members'), where('ownerUid', '==', user.uid)));
-      attach<MembershipRecord>('memberships', setFsMemberships, query(collection(db, 'memberships'), where('authorizedByUid', '==', user.uid)));
-      attach<AttendanceRecord>('attendance', setFsAttendance, query(collection(db, 'attendance'), where('recordedByUid', '==', user.uid)));
-      attach<PaymentRecord>('payments', setFsPayments, query(collection(db, 'payments'), where('recordedByUid', '==', user.uid)));
+      // Members receive only records linked to their own profile. The queries
+      // mirror Firestore rules so authorization and client data scope agree.
+      if (user.memberId) {
+        attach<Member>('members', setFsMembers, query(collection(db, 'members'), where('id', '==', user.memberId)));
+        attach<MembershipRecord>('memberships', setFsMemberships, query(collection(db, 'memberships'), where('memberId', '==', user.memberId)));
+        attach<AttendanceRecord>('attendance', setFsAttendance, query(collection(db, 'attendance'), where('memberId', '==', user.memberId)));
+        attach<PaymentRecord>('payments', setFsPayments, query(collection(db, 'payments'), where('memberId', '==', user.memberId)));
+        attach<ProgressLog>('progressLogs', setFsProgressLogs, query(collection(db, 'progressLogs'), where('memberId', '==', user.memberId)));
+        attach<ClassBooking>('classBookings', setFsClassBookings, query(collection(db, 'classBookings'), where('memberId', '==', user.memberId)));
+        attach<WorkoutPlan>('workoutPlans', setFsWorkoutPlans, query(collection(db, 'workoutPlans'), where('assignedMemberId', '==', user.memberId)));
+      } else {
+        // Legacy member accounts without a profile link see only their own
+        // member record; they must link a profile before accessing histories.
+        attach<Member>('members', setFsMembers, query(collection(db, 'members'), where('ownerUid', '==', user.uid)));
+      }
       attach<AppNotification>('notifications', setFsNotifications, query(collection(db, 'notifications'), where('recipientUid', '==', user.uid)));
       attach<WorkoutSessionLog>('workoutLogs', setFsWorkoutLogs, query(collection(db, 'workoutLogs'), where('memberUid', '==', user.uid)));
     }
@@ -342,10 +365,12 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     attach<MembershipPlan>('membershipPlans', setFsPlans);
     attach<Trainer>('trainers', setFsTrainers);
     attach<Exercise>('exercises', setFsExercises);
-    attach<WorkoutPlan>('workoutPlans', setFsWorkoutPlans);
-    attach<ProgressLog>('progressLogs', setFsProgressLogs);
+    if (isStaff) {
+      attach<WorkoutPlan>('workoutPlans', setFsWorkoutPlans);
+      attach<ProgressLog>('progressLogs', setFsProgressLogs);
+      attach<ClassBooking>('classBookings', setFsClassBookings);
+    }
     attach<GymClass>('classes', setFsClasses);
-    attach<ClassBooking>('classBookings', setFsClassBookings);
     attach<Equipment>('equipment', setFsEquipment);
 
     if (user.role === 'owner' || user.role === 'admin') {
@@ -853,17 +878,16 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       throw new Error(`Check-in denied: ${member.fullName}'s membership status is "${member.status}".`);
     }
     const today = getTodayISO();
-    const alreadyIn = attendance.find(
-      (a) => a.memberId === member.id && a.date === today && a.status === 'checked_in'
+    const attendanceToday = attendance.find(
+      (a) => a.memberId === member.id && a.date === today
     );
-    if (alreadyIn) {
-      throw new Error(`${member.fullName} is already checked in today.`);
+    if (attendanceToday) {
+      throw new Error(`${member.fullName} already has an attendance record today.`);
     }
 
-    const id = generateId('att');
     const nowIso = new Date().toISOString();
     const newAtt: AttendanceRecord = {
-      id,
+      id: generateId('att'),
       memberId: member.id,
       memberCode: member.memberCode,
       memberName: member.fullName,
@@ -883,15 +907,27 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
 
     if (!db) throw new Error('Not connected to Firestore.');
     try {
-      await setDoc(doc(db, 'attendance', id), {
-        ...newAtt,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+      // Serialize check-in against a deterministic per-member/day document so
+      // simultaneous scans cannot create duplicate active attendance records.
+      const attendanceId = `att_${member.id.slice(0, 88)}_${today.replace(/-/g, '')}`;
+      const attendanceRef = doc(db, 'attendance', attendanceId);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(attendanceRef);
+        if (snap.exists()) {
+          throw new Error(`${member.fullName} already has an attendance record today.`);
+        }
+        tx.set(attendanceRef, {
+          ...newAtt,
+          id: attendanceId,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       });
+      return { ...newAtt, id: attendanceId };
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `attendance/${id}`);
+      if (err instanceof Error && err.message.includes('attendance record today')) throw err;
+      handleFirestoreError(err, OperationType.CREATE, 'attendance/daily-check-in');
     }
-    return newAtt;
   };
 
   const checkOutMember = async (attendanceId: string) => {
@@ -1371,11 +1407,14 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     if (!member) throw new Error('Member not found.');
     if (cls.status !== 'scheduled') throw new Error('Cannot book a cancelled or completed class.');
     if (member.status !== 'active') throw new Error(`${member.fullName} does not have an active membership.`);
-    if (classBookings.some((b) => b.classId === classId && b.memberId === memberId && b.status !== 'cancelled')) {
+    const existingBooking = classBookings.find((b) => b.classId === classId && b.memberId === memberId);
+    if (existingBooking && existingBooking.status !== 'cancelled') {
       throw new Error(`${member.fullName} is already booked for this class.`);
     }
 
-    const bookingId = generateId('cb');
+    // Stable booking IDs prevent concurrent duplicate reservations for the same
+    // member/class pair. Application-generated IDs are short; cap defensively.
+    const bookingId = `cb_${classId.slice(0, 50)}_${memberId.slice(0, 50)}`;
     const nowIso = new Date().toISOString();
     const booking: ClassBooking = {
       id: bookingId,
@@ -1385,7 +1424,7 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
       memberName: member.fullName,
       status: 'booked',
       bookedAt: nowIso,
-      createdAt: nowIso,
+      createdAt: existingBooking?.createdAt || nowIso,
       updatedAt: nowIso,
     };
 
@@ -1398,7 +1437,9 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
         classes: prev.classes.map((c) =>
           c.id === classId ? { ...c, enrolledCount: c.enrolledCount + 1, updatedAt: nowIso } : c
         ),
-        classBookings: [booking, ...prev.classBookings],
+        classBookings: existingBooking
+          ? prev.classBookings.map((b) => (b.id === existingBooking.id ? { ...booking, createdAt: b.createdAt } : b))
+          : [booking, ...prev.classBookings],
       }));
       return;
     }
@@ -1407,24 +1448,37 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     try {
       await runTransaction(db, async (tx) => {
         const clsRef = doc(db!, 'classes', classId);
+        const bookingRef = doc(db!, 'classBookings', bookingId);
         const clsSnap = await tx.get(clsRef);
+        const bookingSnap = await tx.get(bookingRef);
         if (!clsSnap.exists()) throw new Error('Class no longer exists.');
         const data = clsSnap.data() as GymClass;
-        if (data.enrolledCount >= data.capacity) {
-          throw new Error('Class is at full capacity.');
+        if (data.status !== 'scheduled') throw new Error('Class is no longer available.');
+        if (data.enrolledCount >= data.capacity) throw new Error('Class is at full capacity.');
+        if (bookingSnap.exists() && bookingSnap.data().status !== 'cancelled') {
+          throw new Error(`${member.fullName} is already booked for this class.`);
         }
         tx.update(clsRef, {
           enrolledCount: data.enrolledCount + 1,
           updatedAt: serverTimestamp(),
         });
-        tx.set(doc(db!, 'classBookings', bookingId), {
-          ...booking,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        if (bookingSnap.exists()) {
+          // Keep immutable booking identity fields unchanged on rebooking.
+          tx.update(bookingRef, {
+            status: 'booked',
+            bookedAt: nowIso,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.set(bookingRef, {
+            ...booking,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
       });
     } catch (err) {
-      if (err instanceof Error && err.message.includes('capacity')) throw err;
+      if (err instanceof Error && /capacity|already booked|no longer exists|no longer available/.test(err.message)) throw err;
       handleFirestoreError(err, OperationType.WRITE, `classBookings/${bookingId}`);
     }
   };
@@ -1435,17 +1489,28 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     const nowIso = new Date().toISOString();
 
     if (isDemoMode) {
+      if (existing.status === status) return;
+      if (existing.status === 'attended') throw new Error('An attended booking cannot be changed.');
+      if (existing.status === 'cancelled' && status === 'attended') {
+        throw new Error('A cancelled booking cannot be marked attended.');
+      }
+      const classRecord = classes.find((c) => c.id === existing.classId);
+      if (status === 'booked' && existing.status === 'cancelled' && classRecord && classRecord.enrolledCount >= classRecord.capacity) {
+        throw new Error('Class is at full capacity.');
+      }
       updateDemo((prev) => ({
         ...prev,
         classBookings: prev.classBookings.map((b) => (b.id === bookingId ? { ...b, status, updatedAt: nowIso } : b)),
-        classes:
-          status === 'cancelled' && existing.status !== 'cancelled'
-            ? prev.classes.map((c) =>
-                c.id === existing.classId
-                  ? { ...c, enrolledCount: Math.max(0, c.enrolledCount - 1), updatedAt: nowIso }
-                  : c
-              )
-            : prev.classes,
+        classes: prev.classes.map((c) => {
+          if (c.id !== existing.classId) return c;
+          if (status === 'cancelled' && existing.status === 'booked') {
+            return { ...c, enrolledCount: Math.max(0, c.enrolledCount - 1), updatedAt: nowIso };
+          }
+          if (status === 'booked' && existing.status === 'cancelled') {
+            return { ...c, enrolledCount: Math.min(c.capacity, c.enrolledCount + 1), updatedAt: nowIso };
+          }
+          return c;
+        }),
       }));
       return;
     }
@@ -1454,15 +1519,30 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     try {
       await runTransaction(db, async (tx) => {
         const bRef = doc(db!, 'classBookings', bookingId);
-        const cRef = doc(db!, 'classes', existing.classId);
+        const bSnap = await tx.get(bRef);
+        if (!bSnap.exists()) throw new Error('Booking not found.');
+        const current = bSnap.data() as ClassBooking;
+        if (current.status === status) return;
+        if (current.status === 'attended') throw new Error('An attended booking cannot be changed.');
+        if (current.status === 'cancelled' && status === 'attended') {
+          throw new Error('A cancelled booking cannot be marked attended.');
+        }
+        const cRef = doc(db!, 'classes', current.classId);
         const cSnap = await tx.get(cRef);
-        tx.update(bRef, { status, updatedAt: serverTimestamp() });
-        if (status === 'cancelled' && existing.status !== 'cancelled' && cSnap.exists()) {
-          const cur = (cSnap.data() as GymClass).enrolledCount || 0;
-          tx.update(cRef, { enrolledCount: Math.max(0, cur - 1), updatedAt: serverTimestamp() });
+        if (!cSnap.exists()) throw new Error('Class no longer exists.');
+        const clsData = cSnap.data() as GymClass;
+        if (status === 'booked' && current.status === 'cancelled' && clsData.enrolledCount >= clsData.capacity) {
+          throw new Error('Class is at full capacity.');
+        }
+        tx.update(bRef, { status, ...(status === 'booked' ? { bookedAt: nowIso } : {}), updatedAt: serverTimestamp() });
+        if (status === 'cancelled' && current.status === 'booked') {
+          tx.update(cRef, { enrolledCount: Math.max(0, clsData.enrolledCount - 1), updatedAt: serverTimestamp() });
+        } else if (status === 'booked' && current.status === 'cancelled') {
+          tx.update(cRef, { enrolledCount: clsData.enrolledCount + 1, updatedAt: serverTimestamp() });
         }
       });
     } catch (err) {
+      if (err instanceof Error && /capacity|Booking not found|attended booking|Class no longer exists/.test(err.message)) throw err;
       handleFirestoreError(err, OperationType.UPDATE, `classBookings/${bookingId}`);
     }
   };
@@ -1653,19 +1733,32 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission(user?.role, 'manage_users')) {
       throw new Error('Only Owners or Administrators can update user roles.');
     }
+    if (uid === user?.uid) {
+      throw new Error('You cannot change your own role.');
+    }
+    if ((role === 'admin' || role === 'owner') && user?.email?.toLowerCase() !== 'dion.stacey@gmail.com') {
+      throw new Error('Only the bootstrap owner can promote users to Owner or Administrator.');
+    }
     if (isDemoMode) return;
     if (!db) throw new Error('Not connected to Firestore.');
     try {
-      await updateDoc(doc(db, 'users', uid), { role, updatedAt: serverTimestamp() });
+      const target = usersList.find((u) => u.uid === uid);
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'users', uid), { role, updatedAt: serverTimestamp() });
+      const adminRef = doc(db, 'admins', uid);
       if (role === 'admin' || role === 'owner') {
-        const target = usersList.find((u) => u.uid === uid);
-        await setDoc(doc(db, 'admins', uid), {
+        batch.set(adminRef, {
           uid,
           email: target?.email || '',
           role,
           createdAt: serverTimestamp(),
         });
+      } else if (target?.role === 'admin' || target?.role === 'owner') {
+        // Remove a privileged marker only when the target previously held
+        // a privileged role; deleting a nonexistent marker is denied by rules.
+        batch.delete(adminRef);
       }
+      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
     }

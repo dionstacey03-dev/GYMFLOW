@@ -41,6 +41,7 @@ export function MemberDetailsPage() {
   const canViewNotes = hasPermission(user?.role, 'view_private_notes');
   const canEditNotes = hasPermission(user?.role, 'edit_private_notes');
   const canManage = hasPermission(user?.role, 'manage_members');
+  const canViewProfile = canManage || member?.ownerUid === user?.uid || member?.id === user?.memberId;
 
   useEffect(() => {
     if (!memberId || !canViewNotes) return;
@@ -64,7 +65,7 @@ export function MemberDetailsPage() {
     [progressLogs, memberId]
   );
 
-  if (!member) {
+  if (!member || !canViewProfile) {
     return (
       <ClayCard className="py-12 text-center space-y-4">
         <p className="text-base font-semibold text-[var(--gf-text)]">Member profile not found</p>

@@ -48,6 +48,19 @@ service cloud.firestore {
       );
     }
 
+    function ownsMember(memberId) {
+      return isSignedIn()
+        && isValidId(memberId)
+        && exists(/databases/$(database)/documents/members/$(memberId))
+        && (
+          get(/databases/$(database)/documents/members/$(memberId)).data.ownerUid == request.auth.uid
+          || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.memberId == memberId
+          )
+        );
+    }
+
     function isTrainerOrAdmin() {
       return isAdmin() || (
         isSignedIn() && getUserRole() in ['owner', 'admin', 'trainer']
@@ -420,7 +433,11 @@ service cloud.firestore {
         )) || isAdmin()
       );
       allow update: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) && isValidTimestampFieldsOnUpdate(incoming()) && (
-        isAdmin() || (
+        (isBootstrapOwner() || (
+          isAdmin()
+          && existing().role != 'owner'
+          && incoming().role != 'owner'
+        )) || (
           request.auth.uid == userId
           && incoming().uid == existing().uid
           && incoming().role == existing().role
@@ -434,12 +451,14 @@ service cloud.firestore {
       allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
       allow create, update: if isValidId(userId) && isBootstrapOwner() && isValidAdminMarker(incoming());
-      allow delete: if isValidId(userId) && isBootstrapOwner();
+      allow delete: if isValidId(userId) && (
+        isBootstrapOwner() || (isAdmin() && request.auth.uid != userId && existing().role == 'admin')
+      );
     }
 
     match /members/{memberId} {
-      allow get: if isValidId(memberId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isStaff());
-      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isStaff());
+      allow get: if isValidId(memberId) && isSignedIn() && (ownsMember(memberId) || isStaff());
+      allow list: if isSignedIn() && (ownsMember(existing().id) || isStaff());
       allow create: if isValidId(memberId) && isStaff() && isValidMember(incoming()) && isValidTimestampFieldsOnCreate(incoming());
       allow update: if isValidId(memberId) && isSignedIn() && isValidMember(incoming()) && isValidTimestampFieldsOnUpdate(incoming()) && (
         isAdmin() || (
@@ -453,7 +472,7 @@ service cloud.firestore {
             'status', 'assignedTrainerId', 'assignedTrainerName', 'archived', 'updatedAt'
           ])
         ) || (
-          existing().ownerUid == request.auth.uid
+          ownsMember(memberId)
           && incoming().id == existing().id
           && incoming().ownerUid == existing().ownerUid
           && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'address', 'emergencyContactName', 'emergencyContactPhone', 'updatedAt'])
@@ -491,8 +510,8 @@ service cloud.firestore {
     }
 
     match /memberships/{membershipId} {
-      allow get: if isValidId(membershipId) && isSignedIn() && (isStaff() || existing().authorizedByUid == request.auth.uid);
-      allow list: if isSignedIn() && (existing().authorizedByUid == request.auth.uid || isStaff());
+      allow get: if isValidId(membershipId) && isSignedIn() && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isSignedIn() && (isStaff() || ownsMember(existing().memberId));
       allow create: if isValidId(membershipId) && isStaff()
         && isValidMembershipRecord(incoming())
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
@@ -511,8 +530,8 @@ service cloud.firestore {
     }
 
     match /attendance/{attendanceId} {
-      allow get: if isValidId(attendanceId) && isSignedIn() && (isStaff() || existing().recordedByUid == request.auth.uid);
-      allow list: if isSignedIn() && (existing().recordedByUid == request.auth.uid || isStaff());
+      allow get: if isValidId(attendanceId) && isSignedIn() && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isSignedIn() && (isStaff() || ownsMember(existing().memberId));
       allow create: if isValidId(attendanceId) && isStaff()
         && isValidAttendance(incoming())
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
@@ -530,8 +549,8 @@ service cloud.firestore {
     }
 
     match /payments/{paymentId} {
-      allow get: if isValidId(paymentId) && isSignedIn() && (isStaff() || existing().recordedByUid == request.auth.uid);
-      allow list: if isSignedIn() && (existing().recordedByUid == request.auth.uid || isStaff());
+      allow get: if isValidId(paymentId) && isSignedIn() && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isSignedIn() && (isStaff() || ownsMember(existing().memberId));
       allow create: if isValidId(paymentId) && isStaff()
         && isValidPayment(incoming())
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
@@ -583,8 +602,11 @@ service cloud.firestore {
     }
 
     match /workoutPlans/{workoutPlanId} {
-      allow get: if isValidId(workoutPlanId) && isSignedIn();
-      allow list: if isSignedIn() && existing().difficulty in ['beginner', 'intermediate', 'advanced'];
+      allow get: if isValidId(workoutPlanId) && isSignedIn()
+        && (isStaff() || !('assignedMemberId' in existing()) || ownsMember(existing().assignedMemberId));
+      allow list: if isSignedIn()
+        && (isStaff() || !('assignedMemberId' in existing()) || ownsMember(existing().assignedMemberId))
+        && existing().difficulty in ['beginner', 'intermediate', 'advanced'];
       allow create: if isValidId(workoutPlanId) && isTrainerOrAdmin() && isValidWorkoutPlan(incoming()) && isValidTimestampFieldsOnCreate(incoming());
       allow update: if isValidId(workoutPlanId) && isTrainerOrAdmin() && isValidWorkoutPlan(incoming()) && isValidTimestampFieldsOnUpdate(incoming())
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'difficulty', 'targetMuscleGroups', 'durationWeeks', 'exercises', 'assignedMemberId', 'assignedMemberName', 'assignedTrainerId', 'assignedTrainerName', 'updatedAt']);
@@ -592,8 +614,8 @@ service cloud.firestore {
     }
 
     match /progressLogs/{logId} {
-      allow get: if isValidId(logId) && isSignedIn();
-      allow list: if isSignedIn() && existing().weightKg > 0;
+      allow get: if isValidId(logId) && isSignedIn() && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isSignedIn() && (isStaff() || ownsMember(existing().memberId));
       allow create: if isValidId(logId) && isTrainerOrAdmin()
         && isValidProgressLog(incoming())
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
@@ -610,7 +632,10 @@ service cloud.firestore {
       allow create: if isValidId(logId) && isSignedIn()
         && isValidWorkoutLog(incoming())
         && isValidTimestampFieldsOnCreate(incoming())
-        && (isStaff() || incoming().memberUid == request.auth.uid);
+        && (isStaff() || (
+          incoming().memberUid == request.auth.uid
+          && ownsMember(incoming().memberId)
+        ));
       allow update: if isValidId(logId) && isSignedIn()
         && isValidWorkoutLog(incoming())
         && isValidTimestampFieldsOnUpdate(incoming())
@@ -639,8 +664,14 @@ service cloud.firestore {
           && existing().status != 'completed'
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'classType', 'trainerId', 'trainerName', 'room', 'date', 'startTime', 'endTime', 'capacity', 'enrolledCount', 'status', 'description', 'updatedAt'])
         ) || (
-          existing().status == 'scheduled'
-          && incoming().enrolledCount <= existing().capacity
+          isSignedIn()
+          && existing().status == 'scheduled'
+          && incoming().capacity == existing().capacity
+          && incoming().enrolledCount <= incoming().capacity
+          && (
+            incoming().enrolledCount == existing().enrolledCount + 1
+            || incoming().enrolledCount == existing().enrolledCount - 1
+          )
           && incoming().diff(existing()).affectedKeys().hasOnly(['enrolledCount', 'updatedAt'])
         )
       );
@@ -648,21 +679,38 @@ service cloud.firestore {
     }
 
     match /classBookings/{bookingId} {
-      allow get: if isValidId(bookingId) && isSignedIn();
-      allow list: if isSignedIn() && existing().status in ['booked', 'attended', 'cancelled'];
+      allow get: if isValidId(bookingId) && isSignedIn()
+        && (isStaff() || ownsMember(existing().memberId));
+      allow list: if isValidId(bookingId) && isSignedIn()
+        && (isStaff() || ownsMember(existing().memberId))
+        && existing().status in ['booked', 'attended', 'cancelled'];
       allow create: if isValidId(bookingId) && isSignedIn()
         && isValidClassBooking(incoming())
         && exists(/databases/$(database)/documents/classes/$(incoming().classId))
         && exists(/databases/$(database)/documents/members/$(incoming().memberId))
+        && (isStaff() || ownsMember(incoming().memberId))
         && isValidTimestampFieldsOnCreate(incoming());
-      allow update: if isValidId(bookingId) && isSignedIn() && isValidClassBooking(incoming()) && isValidTimestampFieldsOnUpdate(incoming()) && (
-        isAdmin() || (
-          existing().status != 'attended'
-          && incoming().classId == existing().classId
-          && incoming().memberId == existing().memberId
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-        )
-      );
+      allow update: if isValidId(bookingId) && isSignedIn()
+        && isValidClassBooking(incoming())
+        && isValidTimestampFieldsOnUpdate(incoming())
+        && (
+          ((isAdmin() || isStaff())
+            && existing().status != 'attended'
+            && !(existing().status == 'cancelled' && incoming().status == 'attended')
+            && incoming().classId == existing().classId
+            && incoming().memberId == existing().memberId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookedAt', 'updatedAt'])
+          ) || (
+            ownsMember(existing().memberId)
+            && (
+              (existing().status == 'booked' && incoming().status == 'cancelled')
+              || (existing().status == 'cancelled' && incoming().status == 'booked')
+            )
+            && incoming().classId == existing().classId
+            && incoming().memberId == existing().memberId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookedAt', 'updatedAt'])
+          )
+        );
       allow delete: if isValidId(bookingId) && isAdmin();
     }
 
