@@ -1446,16 +1446,24 @@ export function GymDataProvider({ children }: { children: React.ReactNode }) {
         if (bookingSnap.exists() && bookingSnap.data().status !== 'cancelled') {
           throw new Error(`${member.fullName} is already booked for this class.`);
         }
-        const createdAt = bookingSnap.exists() ? bookingSnap.data().createdAt : serverTimestamp();
         tx.update(clsRef, {
           enrolledCount: data.enrolledCount + 1,
           updatedAt: serverTimestamp(),
         });
-        tx.set(bookingRef, {
-          ...booking,
-          createdAt,
-          updatedAt: serverTimestamp(),
-        });
+        if (bookingSnap.exists()) {
+          // Keep immutable booking identity fields unchanged on rebooking.
+          tx.update(bookingRef, {
+            status: 'booked',
+            bookedAt: nowIso,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.set(bookingRef, {
+            ...booking,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
       });
     } catch (err) {
       if (err instanceof Error && /capacity|already booked|no longer exists|no longer available/.test(err.message)) throw err;
