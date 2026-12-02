@@ -108,3 +108,20 @@ GYMFLOW is a Vite single-page application and can be hosted on a static frontend
 ## License
 
 No open-source license is currently included. Until a license is added, all rights are reserved by the repository owner.
+
+
+## Trusted class-booking backend
+
+Live Firebase class booking, cancellation, rebooking and attendance status changes use the callable Cloud Function `manageClassBooking`. It verifies the user's role/member ownership and applies capacity updates atomically in Firestore transactions. Client writes to `classBookings` and `classes.enrolledCount` are denied; demo mode remains local-only.
+
+Deploy after configuring Firebase and testing in an emulator or staging project:
+
+```bash
+cd functions
+npm install
+npm run build
+cd ..
+firebase deploy --only functions:manageClassBooking,firestore:rules
+```
+
+The function uses `us-central1`. Deployment requires Firebase Functions billing/plan eligibility and an authenticated Firebase CLI.
