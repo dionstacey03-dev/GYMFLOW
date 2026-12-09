@@ -3,6 +3,8 @@
 **Gym Management SaaS for Sri Lankan gyms**  
 *Member operations, attendance, memberships, payments and training in one workspace.*
 
+**Live demo:** [https://gymflow-dionstacey03-9459.vercel.app](https://gymflow-dionstacey03-9459.vercel.app)
+
 GYMFLOW is a responsive React + TypeScript gym management application with a claymorphism interface, Firebase Authentication, Cloud Firestore persistence and Sri Lankan localization.
 
 ## Features
@@ -94,6 +96,9 @@ Before a public launch, test each role with the Firebase Emulator Suite or a ded
 Demo Mode uses fictional data stored separately in browser local storage. It is for exploring and testing the interface only; it is not a production database and should never contain real member or payment information.
 
 ## Deployment
+
+- **Live production app:** [https://gymflow-dionstacey03-9459.vercel.app](https://gymflow-dionstacey03-9459.vercel.app)
+- **Hosting:** Vercel (production branch: `main`)
 
 GYMFLOW is a Vite single-page application and can be hosted on a static frontend platform such as Vercel. Configure SPA fallback/rewrite behavior so React Router routes load directly. Configure Firebase Authentication authorized domains and deploy the reviewed Firestore rules to the matching Firebase project.
 
