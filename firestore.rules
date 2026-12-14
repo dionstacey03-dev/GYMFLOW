@@ -725,7 +725,7 @@ service cloud.firestore {
 
     match /maintenanceRecords/{recordId} {
       allow get: if isValidId(recordId) && isStaff();
-      allow list: if isSignedIn() && existing().status in ['scheduled', 'in_progress', 'completed'];
+      allow list: if isValidId(recordId) && isStaff() && existing().status in ['scheduled', 'in_progress', 'completed'];
       allow create: if isValidId(recordId) && isStaff()
         && isValidMaintenanceRecord(incoming())
         && exists(/databases/$(database)/documents/equipment/$(incoming().equipmentId))
